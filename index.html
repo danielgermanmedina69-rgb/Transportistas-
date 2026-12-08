@@ -1,386 +1,3 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Control Diario Transportista</title>
-  <style>
-    :root {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-2: #1b2536;
-      --border: #28354d;
-      --text: #e6edf7;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-      padding: 16px;
-    }
-
-    .app { max-width: 1280px; margin: 0 auto; }
-
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 18px;
-      margin-bottom: 16px;
-    }
-
-    h1 { font-size: 1.2rem; font-weight: 700; }
-    .sub { font-size: 0.85rem; color: var(--muted); }
-
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
-    button, select, input {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 0.9rem;
-    }
-
-    button {
-      cursor: pointer;
-      font-weight: 600;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    button:hover { border-color: var(--accent); background: #223047; }
-    button.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
-    button.primary:hover { background: #0369a1; }
-    button.danger:hover { border-color: var(--danger); color: #fca5a5; }
-
-    .status-pill {
-      font-size: 0.8rem;
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-    }
-
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-
-    .tab-btn {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 9px 16px;
-      border-radius: 10px;
-    }
-
-    .tab-btn.active {
-      background: var(--surface-2);
-      color: var(--text);
-      border-color: var(--accent);
-    }
-
-    .panel {
-      display: none;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-
-    .panel.active { display: block; }
-
-    .grid-cfg {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 12px;
-      margin-top: 12px;
-    }
-
-    .card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-
-    .card.wide { grid-column: 1 / -1; }
-
-    .card label {
-      display: block;
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    .card input { width: 100%; }
-
-    .kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-
-    .kpi {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-
-    .kpi .label { font-size: 0.78rem; color: var(--muted); }
-    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
-    .pos { color: var(--accent-2); }
-    .neg { color: #f87171; }
-    .warn-txt { color: var(--warn); }
-
-    .form-bar {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-      gap: 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 14px;
-      align-items: end;
-    }
-
-    .field label {
-      display: block;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-
-    .field input, .field select { width: 100%; }
-
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.86rem;
-      white-space: nowrap;
-    }
-
-    th, td {
-      padding: 9px 10px;
-      border-bottom: 1px solid var(--border);
-      text-align: right;
-    }
-
-    th {
-      background: var(--surface-2);
-      color: var(--muted);
-      font-weight: 600;
-      text-align: center;
-    }
-
-    td:first-child, th:first-child { text-align: left; }
-    td:nth-child(2) { text-align: left; }
-
-    tr:hover td { background: rgba(56, 189, 248, 0.05); }
-
-    .badge-warn {
-      display: inline-block;
-      font-size: 0.74rem;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: rgba(245, 158, 11, 0.16);
-      color: #fcd34d;
-      border: 1px solid rgba(245, 158, 11, 0.4);
-    }
-
-    .note { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
-  </style>
-</head>
-<body>
-  <div class="app">
-    <header>
-      <div>
-        <h1>Control Diario Transportista</h1>
-        <div class="sub">Conexión directa a Google Sheets vía Apps Script + respaldo local</div>
-      </div>
-      <div class="actions">
-        <span id="sync-status" class="status-pill">Sheet: conectado</span>
-        <button onclick="exportCSV()">Exportar CSV</button>
-        <button onclick="document.getElementById('csvFile').click()">Importar CSV</button>
-        <input type="file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="importCSV(event)" />
-        <button class="danger" onclick="resetDemo()">Restaurar ejemplo</button>
-      </div>
-    </header>
-
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="diario" onclick="switchTab('diario')">Registro Diario</button>
-      <button class="tab-btn" data-tab="mensual" onclick="switchTab('mensual')">Resumen Mensual</button>
-      <button class="tab-btn" data-tab="config" onclick="switchTab('config')">Configuración</button>
-    </div>
-
-    <section id="tab-diario" class="panel active">
-      <div class="kpis" id="kpis-diario"></div>
-
-      <form class="form-bar" onsubmit="addTrip(event)">
-        <div class="field">
-          <label>Fecha</label>
-          <input type="date" id="f-fecha" required />
-        </div>
-        <div class="field">
-          <label>Tipo de Viaje</label>
-          <select id="f-tipo">
-            <option value="Local">Local</option>
-            <option value="Media Distancia">Media Distancia</option>
-            <option value="Interior">Interior</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Paradas</label>
-          <input type="number" id="f-paradas" min="0" step="1" value="15" required />
-        </div>
-        <div class="field">
-          <label>Km Inicial</label>
-          <input type="number" id="f-kmini" min="0" step="0.1" required />
-        </div>
-        <div class="field">
-          <label>Km Final</label>
-          <input type="number" id="f-kmfin" min="0" step="0.1" required />
-        </div>
-        <div class="field">
-          <label>Paq. Cargados</label>
-          <input type="number" id="f-carg" min="0" step="1" value="30" required />
-        </div>
-        <div class="field">
-          <label>Paq. Devueltos</label>
-          <input type="number" id="f-dev" min="0" step="1" value="0" required />
-        </div>
-        <div class="field">
-          <label>Litros Comb.</label>
-          <input type="number" id="f-litros" min="0" step="0.01" required />
-        </div>
-        <div class="field">
-          <label>Costo Comb.</label>
-          <input type="number" id="f-costo" min="0" step="1" required />
-        </div>
-        <div class="field">
-          <button type="submit" class="primary" style="width:100%">+ Agregar y enviar</button>
-        </div>
-      </form>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Tipo</th>
-              <th>Paradas</th>
-              <th>Km Ini</th>
-              <th>Km Fin</th>
-              <th>Km Rec.</th>
-              <th>Carg.</th>
-              <th>Dev.</th>
-              <th>Entreg.</th>
-              <th>Litros</th>
-              <th>Costo Comb.</th>
-              <th>Km/L</th>
-              <th>Ingreso</th>
-              <th>Margen Neto</th>
-              <th>Estado / Rango</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="tbody-diario"></tbody>
-        </table>
-      </div>
-      <div class="note">
-        Regla Media Distancia: más de <strong>120 km hasta 240 km</strong> (tarifa base). Si supera los 240 km, suma excedente por km.
-      </div>
-    </section>
-
-    <section id="tab-mensual" class="panel">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Mes</th>
-              <th>Viajes</th>
-              <th>Paradas</th>
-              <th>Total Km</th>
-              <th>Paq. Entregados</th>
-              <th>Paq. Devueltos</th>
-              <th>Litros</th>
-              <th>Gasto Comb.</th>
-              <th>Rend. (Km/L)</th>
-              <th>Ingresos</th>
-              <th>Margen Neto</th>
-            </tr>
-          </thead>
-          <tbody id="tbody-mensual"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="tab-config" class="panel">
-      <h2>Conexión Google Sheets y Tarifas</h2>
-      <div class="sub">URL del webhook de Google Apps Script vinculada para enviar cada viaje automáticamente.</div>
-      <div class="grid-cfg">
-        <div class="card wide">
-          <label>URL Webhook Google Apps Script (termina en /exec)</label>
-          <input type="url" id="cfg-webhook" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Tarifa Local Base (ARS)</label>
-          <input type="number" id="cfg-local" step="100" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Tarifa Media Distancia Base (ARS)</label>
-          <input type="number" id="cfg-media" step="100" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Media Distancia — Mínimo Km (&gt; valor)</label>
-          <input type="number" id="cfg-media-min" step="1" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Media Distancia — Máximo Km (hasta valor)</label>
-          <input type="number" id="cfg-media-max" step="1" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Tarifa Interior Base (ARS)</label>
-          <input type="number" id="cfg-interior" step="100" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Umbral Km Interior (km incluidos)</label>
-          <input type="number" id="cfg-int-umbral" step="1" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Tarifa Km Excedente (ARS / km)</label>
-          <input type="number" id="cfg-excedente" step="10" onchange="saveConfig()" />
-        </div>
-        <div class="card">
-          <label>Rendimiento Objetivo (Km/L)</label>
-          <input type="number" id="cfg-rend" step="0.1" onchange="saveConfig()" />
-        </div>
-      </div>
-    </section>
-  </div>
-
   <script>
     const KEY_CFG = "cdt_cfg_v3";
     const KEY_TRIPS = "cdt_trips_v3";
@@ -404,20 +21,24 @@
       { id: 3, fecha: "2026-12-03", tipo: "Interior", paradas: 9, kmIni: 145475, kmFin: 145815, cargados: 24, devueltos: 1, litros: 38.5, costo: 50050 }
     ];
 
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return structuredClone(fallback);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(fallback)
+          ? (Array.isArray(parsed) ? parsed : structuredClone(fallback))
+          : { ...fallback, ...parsed };
+      } catch {
+        return structuredClone(fallback);
+      }
+    }
+
     let cfg = loadJSON(KEY_CFG, DEFAULT_CFG);
     if (!cfg.webhookUrl || !cfg.webhookUrl.trim()) {
       cfg.webhookUrl = DEFAULT_WEBHOOK;
     }
     let trips = loadJSON(KEY_TRIPS, DEFAULT_TRIPS);
-
-    function loadJSON(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? { ...fallback, ...JSON.parse(raw) } : structuredClone(fallback);
-      } catch {
-        return structuredClone(fallback);
-      }
-    }
 
     function persist() {
       localStorage.setItem(KEY_CFG, JSON.stringify(cfg));
@@ -465,7 +86,14 @@
         if (km <= cfg.mediaMinKm) {
           estado = `≤ ${cfg.mediaMinKm} km (bajo rango)`;
         } else if (km > cfg.mediaMaxKm) {
-          estado = `Excedente +${fmtNum(exc, 1)} km`; } else { estado = `Rango ${cfg.mediaMinKm + 1}-${cfg.mediaMaxKm} km`; } } else if (t.tipo === "Interior") { const exc = Math.max(0, km - (Number(cfg.interiorUmbralKm) \vert{}\vert{} 240)); ingreso = (Number(cfg.interiorBase) \vert{}\vert{} 0) + exc * (Number(cfg.excedenteKmRate) \vert{}\vert{} 0); if (exc > 0) estado = `Excedente +${fmtNum(exc, 1)} km`;
+          estado = `Excedente +${fmtNum(exc, 1)} km`;
+        } else {
+          estado = `Rango ${cfg.mediaMinKm + 1}-${cfg.mediaMaxKm} km`;
+        }
+      } else if (t.tipo === "Interior") {
+        const exc = Math.max(0, km - (Number(cfg.interiorUmbralKm) || 240));
+        ingreso = (Number(cfg.interiorBase) || 0) + exc * (Number(cfg.excedenteKmRate) || 0);
+        if (exc > 0) estado = `Excedente +${fmtNum(exc, 1)} km`;
       }
 
       const margen = ingreso - costo;
@@ -513,12 +141,14 @@
       const url = (cfg.webhookUrl || DEFAULT_WEBHOOK).trim();
       if (!url) return;
       updateStatusBadge("Sheet: enviando...", "var(--warn)");
+      const calc = calcTrip(trip);
+      const payload = { ...trip, ...calc };
       try {
         await fetch(url, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(trip)
+          body: JSON.stringify(payload)
         });
         updateStatusBadge("Sheet: enviado", "var(--accent-2)");
         setTimeout(refreshWebhookBadge, 2500);
@@ -570,7 +200,6 @@
       renderAll();
     }
 
-    
     function renderDiario() {
       const tbody = document.getElementById("tbody-diario");
       const sorted = [...trips].sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -732,5 +361,3 @@
     bindConfigInputs();
     renderAll();
   </script>
-</body>
-</html>
