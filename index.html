@@ -128,6 +128,14 @@
 
     .card input { width: 100%; }
 
+    .row-inline {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .row-inline input { flex: 1; min-width: 240px; }
+
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -211,6 +219,16 @@
     }
 
     .note { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
+    .diag-box {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      word-break: break-word;
+    }
   </style>
 </head>
 <body>
@@ -221,7 +239,7 @@
         <div class="sub">Conexión directa a Google Sheets vía Apps Script + respaldo local</div>
       </div>
       <div class="actions">
-        <span id="sync-status" class="status-pill">Sheet: conectado</span>
+        <span id="sync-status" class="status-pill">Sheet: listo</span>
         <button onclick="exportCSV()">Exportar CSV</button>
         <button onclick="document.getElementById('csvFile').click()">Importar CSV</button>
         <input type="file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="importCSV(event)" />
@@ -343,7 +361,11 @@
       <div class="grid-cfg">
         <div class="card wide">
           <label>URL Webhook Google Apps Script (termina en /exec)</label>
-          <input type="url" id="cfg-webhook" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveConfig()" />
+          <div class="row-inline">
+            <input type="url" id="cfg-webhook" placeholder="https://script.google.com/macros/s/.../exec" onchange="saveConfig()" />
+            <button type="button" class="primary" onclick="testConnection()">Probar conexión</button>
+          </div>
+          <div id="diag-msg" class="diag-box">Estado: esperando envío o prueba de conexión.</div>
         </div>
         <div class="card">
           <label>Tarifa Local Base (ARS)</label>
@@ -380,21 +402,21 @@
       </div>
     </section>
   </div>
-  
-<script>
-    const KEY_CFG = "cdt_cfg_v3";
-    const KEY_TRIPS = "cdt_trips_v3";
+
+  <script>
+    const KEY_CFG = "cdt_cfg_v4";
+    const KEY_TRIPS = "cdt_trips_v4";
     const DEFAULT_WEBHOOK = "https://script.google.com/macros/s/AKfycbybRUVqxTpR8O_cmYAd4GkDV3UNda33wkL9cASsTTrbKtmYj75MEF9Ky7T6gl7GMNG5/exec";
 
     const DEFAULT_CFG = {
       webhookUrl: DEFAULT_WEBHOOK,
-      localBase: 25000,
-      mediaBase: 45000,
+      localBase: 79000,
+      mediaBase: 120000,
       mediaMinKm: 120,
       mediaMaxKm: 240,
-      interiorBase: 65000,
+      interiorBase: 160000,
       interiorUmbralKm: 240,
-      excedenteKmRate: 350,
+      excedenteKmRate: 300,
       rendObjetivo: 8.5
     };
 
@@ -434,9 +456,14 @@
       el.style.color = color || "var(--muted)";
     }
 
+    function setDiag(text) {
+      const box = document.getElementById("diag-msg");
+      if (box) box.textContent = text;
+    }
+
     function refreshWebhookBadge() {
       if (cfg.webhookUrl && cfg.webhookUrl.trim()) {
-        updateStatusBadge("Sheet: conectado", "var(--accent-2)");
+        updateStatusBadge("Sheet: listo", "var(--accent-2)");
       } else {
         updateStatusBadge("Sheet: sin URL", "var(--muted)");
       }
@@ -520,24 +547,39 @@
       renderAll();
     }
 
-    async function sendToSheet(trip) {
+    async function sendToSheet(payload) {
       const url = (cfg.webhookUrl || DEFAULT_WEBHOOK).trim();
       if (!url) return;
       updateStatusBadge("Sheet: enviando...", "var(--warn)");
-      const calc = calcTrip(trip);
-      const payload = { ...trip, ...calc };
+      setDiag("Enviando datos a Apps Script...");
       try {
-        await fetch(url, {
+        const res = await fetch(url, {
           method: "POST",
-          mode: "no-cors",
+          redirect: "follow",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
-        updateStatusBadge("Sheet: enviado", "var(--accent-2)");
-        setTimeout(refreshWebhookBadge, 2500);
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch {}
+        if (data && data.ok) {
+          updateStatusBadge(`Sheet: fila ${data.row} ✓`, "var(--accent-2)");
+          setDiag(`OK: guardado en Google Sheets (fila ${data.row}).`);
+        } else if (data && data.error) {
+          updateStatusBadge("Sheet: error script", "var(--danger)");
+          setDiag(`Error devuelto por Apps Script: ${data.error}`);
+        } else {
+          updateStatusBadge("Sheet: revisar acceso", "var(--danger)");
+          setDiag("El servidor respondió HTML en lugar de JSON. Revisá que la implementación en Apps Script tenga 'Quién tiene acceso: Cualquier persona' y esté actualizada.");
+        }
       } catch (err) {
-        updateStatusBadge("Sheet: error", "var(--danger)");
+        updateStatusBadge("Sheet: error red/CORS", "var(--danger)");
+        setDiag(`Error de conexión (${err.message}). Verificá que la implementación en Apps Script esté publicada como Aplicación web con acceso 'Cualquier persona'.`);
       }
+    }
+
+    async function testConnection() {
+      await sendToSheet({ ping: true });
     }
 
     async function addTrip(e) {
@@ -567,7 +609,7 @@
       document.getElementById("f-litros").value = "";
       document.getElementById("f-costo").value = "";
       renderAll();
-      await sendToSheet(trip);
+      await sendToSheet({ ...trip, ...calcTrip(trip) });
     }
 
     function deleteTrip(id) {
