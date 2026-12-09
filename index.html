@@ -404,6 +404,235 @@
   </div>
 
   <script>
+    const KEY_CFG = "cdt_cfg_v5";
+    const KEY_TRIPS = "cdt_trips_v5";
+    const DEFAULT_WEBHOOK = "https://script.google.com/macros/s/AKfycbx-mtSGENHt9jRVj295y9tq373NxjigJYGQVL8rrsLJEKndX_HnymvgGYi8ixqrSC3o/exec";
+
+    const DEFAULT_CFG = {
+      webhookUrl: DEFAULT_WEBHOOK,
+      localBase: 79000,
+      mediaBase: 120000,
+      mediaMinKm: 120,
+      mediaMaxKm: 240,
+      interiorBase: 160000,
+      interiorUmbralKm: 240,
+      excedenteKmRate: 300,
+      rendObjetivo: 8.5
+    };
+
+    const DEFAULT_TRIPS = [
+      { id: 1, fecha: "2026-12-01", tipo: "Local", paradas: 28, kmIni: 145200, kmFin: 145285, cargados: 45, devueltos: 2, litros: 10.5, costo: 13650 },
+      { id: 2, fecha: "2026-12-02", tipo: "Media Distancia", paradas: 14, kmIni: 145285, kmFin: 145475, cargados: 32, devueltos: 0, litros: 21.0, costo: 27300 },
+      { id: 3, fecha: "2026-12-03", tipo: "Interior", paradas: 9, kmIni: 145475, kmFin: 145815, cargados: 24, devueltos: 1, litros: 38.5, costo: 50050 }
+    ];
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return structuredClone(fallback);
+        const parsed = JSON.parse(raw);
+        return Array.isArray(fallback)
+          ? (Array.isArray(parsed) ? parsed : structuredClone(fallback))
+          : { ...fallback, ...parsed };
+      } catch {
+        return structuredClone(fallback);
+      }
+    }
+
+    let cfg = loadJSON(KEY_CFG, DEFAULT_CFG);
+    if (!cfg.webhookUrl || !cfg.webhookUrl.trim()) {
+      cfg.webhookUrl = DEFAULT_WEBHOOK;
+    }
+    let trips = loadJSON(KEY_TRIPS, DEFAULT_TRIPS);
+
+    function persist() {
+      localStorage.setItem(KEY_CFG, JSON.stringify(cfg));
+      localStorage.setItem(KEY_TRIPS, JSON.stringify(trips));
+    }
+
+    function updateStatusBadge(text, color = "") {
+      const el = document.getElementById("sync-status");
+      el.textContent = text;
+      el.style.color = color || "var(--muted)";
+    }
+
+    function setDiag(text) {
+      const box = document.getElementById("diag-msg");
+      if (box) box.textContent = text;
+    }
+
+    function refreshWebhookBadge() {
+      if (cfg.webhookUrl && cfg.webhookUrl.trim()) {
+        updateStatusBadge("Sheet: listo", "var(--accent-2)");
+      } else {
+        updateStatusBadge("Sheet: sin URL", "var(--muted)");
+      }
+    }
+
+    function fmtMoney(n) {
+      return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(n || 0);
+    }
+
+    function fmtNum(n, dec = 0) {
+      return new Intl.NumberFormat("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n || 0);
+    }
+
+    function calcTrip(t) {
+      const km = Math.max(0, (Number(t.kmFin) || 0) - (Number(t.kmIni) || 0));
+      const entregados = (Number(t.cargados) || 0) - (Number(t.devueltos) || 0);
+      const litros = Number(t.litros) || 0;
+      const costo = Number(t.costo) || 0;
+      const kml = litros > 0 ? km / litros : 0;
+
+      let ingreso = 0;
+      let estado = "OK";
+
+      if (t.tipo === "Local") {
+        ingreso = Number(cfg.localBase) || 0;
+        if (km > cfg.mediaMinKm) estado = `> ${cfg.mediaMinKm} km en Local`;
+      } else if (t.tipo === "Media Distancia") {
+        const exc = Math.max(0, km - (Number(cfg.mediaMaxKm) || 240));
+        ingreso = (Number(cfg.mediaBase) || 0) + exc * (Number(cfg.excedenteKmRate) || 0);
+        if (km <= cfg.mediaMinKm) {
+          estado = `≤ ${cfg.mediaMinKm} km (bajo rango)`;
+        } else if (km > cfg.mediaMaxKm) {
+          estado = `Excedente +${fmtNum(exc, 1)} km`;
+        } else {
+          estado = `Rango ${cfg.mediaMinKm + 1}-${cfg.mediaMaxKm} km`;
+        }
+      } else if (t.tipo === "Interior") {
+        const exc = Math.max(0, km - (Number(cfg.interiorUmbralKm) || 240));
+        ingreso = (Number(cfg.interiorBase) || 0) + exc * (Number(cfg.excedenteKmRate) || 0);
+        if (exc > 0) estado = `Excedente +${fmtNum(exc, 1)} km`;
+      }
+
+      const margen = ingreso - costo;
+      return { km, entregados, kml, ingreso, margen, estado };
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      renderAll();
+    }
+
+    function bindConfigInputs() {
+      document.getElementById("cfg-webhook").value = cfg.webhookUrl || DEFAULT_WEBHOOK;
+      document.getElementById("cfg-local").value = cfg.localBase;
+      document.getElementById("cfg-media").value = cfg.mediaBase;
+      document.getElementById("cfg-media-min").value = cfg.mediaMinKm;
+      document.getElementById("cfg-media-max").value = cfg.mediaMaxKm;
+      document.getElementById("cfg-interior").value = cfg.interiorBase;
+      document.getElementById("cfg-int-umbral").value = cfg.interiorUmbralKm;
+      document.getElementById("cfg-excedente").value = cfg.excedenteKmRate;
+      document.getElementById("cfg-rend").value = cfg.rendObjetivo;
+      refreshWebhookBadge();
+    }
+
+    function saveConfig() {
+      cfg = {
+        webhookUrl: document.getElementById("cfg-webhook").value.trim() || DEFAULT_WEBHOOK,
+        localBase: Number(document.getElementById("cfg-local").value) || 0,
+        mediaBase: Number(document.getElementById("cfg-media").value) || 0,
+        mediaMinKm: Number(document.getElementById("cfg-media-min").value) || 120,
+        mediaMaxKm: Number(document.getElementById("cfg-media-max").value) || 240,
+        interiorBase: Number(document.getElementById("cfg-interior").value) || 0,
+        interiorUmbralKm: Number(document.getElementById("cfg-int-umbral").value) || 240,
+        excedenteKmRate: Number(document.getElementById("cfg-excedente").value) || 0,
+        rendObjetivo: Number(document.getElementById("cfg-rend").value) || 8.5
+      };
+      persist();
+      refreshWebhookBadge();
+      renderAll();
+    }
+
+    async function sendToSheet(payload) {
+      const url = (cfg.webhookUrl || DEFAULT_WEBHOOK).trim();
+      if (!url) return;
+      updateStatusBadge("Sheet: enviando...", "var(--warn)");
+      setDiag("Enviando datos a Apps Script...");
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch {}
+        if (data && data.ok) {
+          updateStatusBadge(`Sheet: fila ${data.row} ✓`, "var(--accent-2)");
+          setDiag(`OK: guardado en Google Sheets (fila ${data.row}).`);
+        } else if (data && data.error) {
+          updateStatusBadge("Sheet: error script", "var(--danger)");
+          setDiag(`Error devuelto por Apps Script: ${data.error}`);
+        } else {
+          updateStatusBadge("Sheet: revisar acceso", "var(--danger)");
+          setDiag("El servidor respondió HTML en lugar de JSON. Revisá que la implementación en Apps Script tenga 'Quién tiene acceso: Cualquier persona' y esté actualizada.");
+        }
+      } catch (err) {
+        updateStatusBadge("Sheet: error red/CORS", "var(--danger)");
+        setDiag(`Error de conexión (${err.message}). Verificá que la implementación en Apps Script esté publicada como Aplicación web con acceso 'Cualquier persona'.`);
+      }
+    }
+
+    async function testConnection() {
+      await sendToSheet({ ping: true });
+    }
+
+    async function addTrip(e) {
+      e.preventDefault();
+      const kmIni = Number(document.getElementById("f-kmini").value);
+      const kmFin = Number(document.getElementById("f-kmfin").value);
+      if (kmF">URL del webhook de Google Apps Script vinculada para enviar cada viaje automáticamente.</div>
+      <div class="grid-cfg">
+        <div class="card wide">
+          <label>URL Webhook Google Apps Script (termina en /exec)</label>
+          <div class="row-inline">
+            <input type="url" id="cfg-webhook" placeholder="https://script.google.com/macros/s/AKfycbx-mtSGENHt9jRVj295y9tq373NxjigJYGQVL8rrsLJEKndX_HnymvgGYi8ixqrSC3o/exec" onchange="saveConfig()" />
+            <button type="button" class="primary" onclick="testConnection()">Probar conexión</button>
+          </div>
+          <div id="diag-msg" class="diag-box">Estado: esperando envío o prueba de conexión.</div>
+        </div>
+        <div class="card">
+          <label>Tarifa Local Base (ARS)</label>
+          <input type="number" id="cfg-local" step="100" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Tarifa Media Distancia Base (ARS)</label>
+          <input type="number" id="cfg-media" step="100" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Media Distancia — Mínimo Km (&gt; valor)</label>
+          <input type="number" id="cfg-media-min" step="1" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Media Distancia — Máximo Km (hasta valor)</label>
+          <input type="number" id="cfg-media-max" step="1" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Tarifa Interior Base (ARS)</label>
+          <input type="number" id="cfg-interior" step="100" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Umbral Km Interior (km incluidos)</label>
+          <input type="number" id="cfg-int-umbral" step="1" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Tarifa Km Excedente (ARS / km)</label>
+          <input type="number" id="cfg-excedente" step="10" onchange="saveConfig()" />
+        </div>
+        <div class="card">
+          <label>Rendimiento Objetivo (Km/L)</label>
+          <input type="number" id="cfg-rend" step="0.1" onchange="saveConfig()" />
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
     const KEY_CFG = "cdt_cfg_v4";
     const KEY_TRIPS = "cdt_trips_v4";
     const DEFAULT_WEBHOOK = "https://script.google.com/macros/s/AKfycbx-mtSGENHt9jRVj295y9tq373NxjigJYGQVL8rrsLJEKndX_HnymvgGYi8ixqrSC3o/exec";
